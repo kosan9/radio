@@ -1,50 +1,57 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HK Radio</title><style>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HK Radio</title>
+<style>
 *{box-sizing:border-box}body{margin:0;background:#111;color:#fff;font:20px system-ui,sans-serif;padding:24px;max-width:900px;margin:auto}h1{font-size:32px}main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}a{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:120px;background:#292929;border:1px solid #555;border-radius:14px;color:white;text-decoration:none;text-align:center;padding:12px}strong{font-size:36px}small{color:#ccc}p{color:#aaa;font-size:16px;line-height:1.5}@media(max-width:360px){main{grid-template-columns:1fr}}
-</style></head><body><h1>Hong Kong Radio</h1><main>
+h1{text-align:center;margin:0 0 12px}
+#hk-clock{text-align:center;margin-bottom:24px}
+.clock-label{font-size:14px;color:#aaa;letter-spacing:2px}
+#hk-time{font-size:clamp(36px,8vw,56px);font-weight:bold;font-variant-numeric:tabular-nums;color:#4ade80}
+#hk-date{font-size:16px;color:#ccc}
+</style>
+</head>
+<body>
+<h1>Hong Kong Radio</h1>
+<div id="hk-clock">
+  <div class="clock-label">HONG KONG TIME · UTC+8</div>
+  <div id="hk-time">--:--:--</div>
+  <div id="hk-date"></div>
+</div>
+<main>
 <a href="https://www.881903.com/live/881"><strong>881</strong>Official player</a>
 <a href="https://www.881903.com/live/903"><strong>903</strong>Official player</a>
 <a href="https://live-s.881903.com/edge-aac/881hd/chunks.m3u8"><strong>881</strong><small>Direct stream · test</small></a>
 <a href="https://live-s.881903.com/edge-aac/903hd/chunks.m3u8"><strong>903</strong><small>Direct stream · unverified</small></a>
-<a href="https://rthkradio1-live.akamaized.net/hls/live/2035313/radio1/master.m3u8">
-  <strong>RTHK 1</strong>
-  <small>News</small>
-</a>
-
-<a href="https://rthkradio2-live.akamaized.net/hls/live/2040078/radio2/master.m3u8">
-  <strong>RTHK 2</strong>
-  <small>Entertainment</small>
-</a>
-
-<a href="https://rthkradio3-live.akamaized.net/hls/live/2040079/radio3/master.m3u8">
-  <strong>RTHK 3</strong>
-  <small>English</small>
-</a>
-
-<a href="https://rthkradio4-live.akamaized.net/hls/live/2040080/radio4/master.m3u8">
-  <strong>RTHK 4</strong>
-  <small>Classical</small>
-</a>
-
-<a href="https://rthkradio5-live.akamaized.net/hls/live/2040081/radio5/master.m3u8">
-  <strong>RTHK 5</strong>
-  <small>Culture</small>
-</a>
-
-  <a href="https://1716664847.rsc.cdn77.org/1716664847/tracks-a1/mono.ts.m3u8">
-  <strong>Metro 104</strong>
-  <small>Finance - Direct</small>
-</a>
-
-<a href="https://1603884249.rsc.cdn77.org/1603884249/tracks-a1/mono.ts.m3u8">
-  <strong>Metro 997</strong>
-  <small>Information - Direct</small>
-</a>
-  
-
-<a href="https://programme.rthk.hk/channel/radio/player_live_txt.php?lang=eng">
-  <strong>RTHK</strong>
-  <small>Official player</small>
-</a>  
-</main><p>Direct streams may require a valid session from the official player and may fail. Use while parked. Bookmark this launcher to return easily.</p></body></html>
+<a href="https://rthkradio1-live.akamaized.net/hls/live/2035313/radio1/master.m3u8"><strong>RTHK 1</strong><small>News</small></a>
+<a href="https://rthkradio2-live.akamaized.net/hls/live/2040078/radio2/master.m3u8"><strong>RTHK 2</strong><small>Entertainment</small></a>
+<a href="https://rthkradio3-live.akamaized.net/hls/live/2040079/radio3/master.m3u8"><strong>RTHK 3</strong><small>English</small></a>
+<a href="https://rthkradio4-live.akamaized.net/hls/live/2040080/radio4/master.m3u8"><strong>RTHK 4</strong><small>Classical</small></a>
+<a href="https://rthkradio5-live.akamaized.net/hls/live/2040081/radio5/master.m3u8"><strong>RTHK 5</strong><small>Culture</small></a>
+<a href="https://1716664847.rsc.cdn77.org/1716664847/tracks-a1/mono.ts.m3u8"><strong>Metro 104</strong><small>Finance - Direct</small></a>
+<a href="https://1603884249.rsc.cdn77.org/1603884249/tracks-a1/mono.ts.m3u8"><strong>Metro 997</strong><small>Information - Direct</small></a>
+<a href="http://59.152.232.107:8000/Channel1-128MP3"><strong>D100</strong><small>Direct stream</small></a>
+</main>
+<p>Direct streams may require a valid session from the official player and may fail. Use while parked. Bookmark this launcher to return easily.</p>
+<script>
+const timeFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Hong_Kong', hour: '2-digit', minute: '2-digit',
+  second: '2-digit', hourCycle: 'h23'
+});
+const dateFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Hong_Kong', weekday: 'long', day: 'numeric',
+  month: 'long', year: 'numeric'
+});
+function updateHKClock() {
+  const now = new Date();
+  document.getElementById('hk-time').textContent = timeFormatter.format(now);
+  document.getElementById('hk-date').textContent = dateFormatter.format(now);
+}
+updateHKClock();
+setInterval(updateHKClock, 1000);
+document.addEventListener('visibilitychange', updateHKClock);
+</script>
+</body>
+</html>
