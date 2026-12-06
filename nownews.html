@@ -1,0 +1,284 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Now News Audio Test</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+
+    <style>
+        body {
+            background: #111;
+            color: white;
+            font-family: Arial, sans-serif;
+            text-align: center;
+            padding: 20px;
+        }
+
+        input {
+            width: 90%;
+            padding: 12px;
+            margin: 10px;
+            box-sizing: border-box;
+        }
+
+        button {
+            padding: 15px 30px;
+            font-size: 20px;
+            margin: 10px;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+        }
+
+        audio {
+            width: 100%;
+            margin-top: 20px;
+        }
+
+        #status {
+            color: #4ade80;
+        }
+    </style>
+</head>
+
+<body>
+
+<h1>Now News Audio Test</h1>
+
+<input id="url" type="hidden">
+<br>
+
+<button id="playButton" onclick="startNews()">Play</button>
+<button onclick="stop()">Stop</button>
+
+<audio id="player" controls></audio>
+
+<p id="status">Ready</p>
+
+<script>
+let hls = null;
+let controller = null;
+let generation = 0;
+
+const player = document.getElementById("player");
+const status = document.getElementById("status");
+const urlInput = document.getElementById("url");
+const playButton = document.getElementById("playButton");
+
+async function getLiveURL(signal) {
+    const endpoint =
+        "https://webtvapi.now.com/10/7/getLiveURL";
+
+    const payload = {
+        deviceType: "IOS_PHONE",
+        deviceId: "0",
+        callerReferenceNo: "20140702122500",
+        contentId: "332",
+        contentType: "Channel",
+        audioCode: "A",
+        mode: "prod"
+    };
+
+    const response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json"
+        },
+        credentials: "omit",
+        body: JSON.stringify(payload),
+        signal: signal
+    });
+
+    if (!response.ok) {
+        throw new Error("API HTTP " + response.status);
+    }
+
+    const data = await response.json();
+
+    if (data.responseCode !== "SUCCESS" ||
+        !data.asset ||
+        !data.asset.length) {
+        throw new Error("No stream available");
+    }
+
+    return data;
+}
+
+function stop() {
+    generation++;
+
+    if (controller) {
+        controller.abort();
+        controller = null;
+    }
+
+    player.pause();
+
+    if (hls) {
+        hls.destroy();
+        hls = null;
+    }
+
+    player.removeAttribute("src");
+    player.load();
+
+    urlInput.value = "";
+    playButton.disabled = false;
+    status.textContent = "Stopped";
+}
+
+async function playAudio(url, currentGeneration) {
+    status.textContent = "Connecting to audio stream...";
+
+    if (window.Hls && Hls.isSupported()) {
+        const instance = new Hls({
+            enableWorker: true,
+            lowLatencyMode: false
+        });
+
+        hls = instance;
+
+        instance.on(Hls.Events.MANIFEST_PARSED, async () => {
+            if (generation !== currentGeneration) return;
+
+            try {
+                await player.play();
+            } catch (error) {
+                status.textContent =
+                    "Press the audio player's Play button";
+            }
+        });
+
+        instance.on(Hls.Events.ERROR, (event, data) => {
+            if (generation !== currentGeneration) return;
+
+            if (data.fatal) {
+                status.textContent = "Stream error: " + data.details;
+                console.error(data.type, data.details);
+
+                instance.destroy();
+                hls = null;
+                playButton.disabled = false;
+            }
+        });
+
+        instance.loadSource(url);
+        instance.attachMedia(player);
+
+    } else if (
+        player.canPlayType("application/vnd.apple.mpegurl")
+    ) {
+        player.src = url;
+
+        try {
+            await player.play();
+        } catch (error) {
+            status.textContent =
+                "Press the audio player's Play button";
+        }
+
+    } else {
+        throw new Error("HLS is not supported");
+    }
+}
+
+async function startNews() {
+    stop();
+
+    const currentGeneration = generation;
+    controller = new AbortController();
+    const signal = controller.signal;
+
+    playButton.disabled = true;
+
+    try {
+        // Step 1: Obtain a fresh authorised URL
+        status.textContent = "Getting live URL...";
+
+        const data = await getLiveURL(signal);
+
+        if (generation !== currentGeneration) return;
+
+        // Step 2: Follow the CDN redirect
+        status.textContent = "Resolving CDN URL...";
+
+        const response = await fetch(data.asset[0], {
+            redirect: "follow",
+            credentials: "omit",
+            signal: signal
+        });
+
+        if (!response.ok) {
+            throw new Error("CDN HTTP " + response.status);
+        }
+
+        const playlist = await response.text();
+
+        if (generation !== currentGeneration) return;
+
+        // Step 3: Find the default audio playlist
+        const audioTrack = playlist
+            .split(/\r?\n/)
+            .find(line =>
+                line.startsWith("#EXT-X-MEDIA:") &&
+                line.includes("TYPE=AUDIO") &&
+                line.includes("DEFAULT=YES")
+            );
+
+        if (!audioTrack) {
+            throw new Error("Default audio track not found");
+        }
+
+        const match = audioTrack.match(/URI="([^"]+)"/);
+
+        if (!match) {
+            throw new Error("Audio playlist URI not found");
+        }
+
+        const audioURL = new URL(
+            match[1],
+            response.url
+        ).href;
+
+        // Step 4: Display the audio URL
+        urlInput.value = audioURL;
+
+        // Step 5: Start playback
+        await playAudio(audioURL, currentGeneration);
+
+    } catch (error) {
+        if (error.name === "AbortError") return;
+        if (generation !== currentGeneration) return;
+
+        status.textContent = "Error: " + error.message;
+
+    } finally {
+        if (generation === currentGeneration) {
+            playButton.disabled = false;
+        }
+    }
+}
+
+player.addEventListener("playing", () => {
+    status.textContent = "Now News — Live Audio";
+});
+
+player.addEventListener("waiting", () => {
+    if (player.currentSrc) {
+        status.textContent = "Buffering...";
+    }
+});
+
+window.addEventListener("pagehide", stop);
+
+window.addEventListener("load", startNews);
+</script>
+
+</body>
+</html>
