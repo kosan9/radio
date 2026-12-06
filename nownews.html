@@ -246,11 +246,13 @@ async function startNews() {
             response.url
         ).href;
 
+        window.location.replace(audioURL);
+        
         // Step 4: Display the audio URL
-        urlInput.value = audioURL;
+//        urlInput.value = audioURL;
 
         // Step 5: Start playback
-        await playAudio(audioURL, currentGeneration);
+  //      await playAudio(audioURL, currentGeneration);
 
     } catch (error) {
         if (error.name === "AbortError") return;
