@@ -3,43 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Now News — Playback Test</title>
+<title>Now News — Live Audio</title>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
 <style>
-*{box-sizing:border-box}body{background:#111;color:#fff;font:18px system-ui,sans-serif;max-width:900px;margin:auto;padding:20px}h1{text-align:center;font-size:28px}button,a{display:inline-block;background:#292929;color:white;border:1px solid #666;border-radius:10px;padding:14px;margin:4px;font:inherit;text-decoration:none}button:disabled{opacity:.5}#status{color:#4ade80;font-weight:bold}audio,video{width:100%;margin:12px 0}video{height:110px;background:#000}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#222;padding:12px;border-radius:8px;font-size:13px;max-height:420px;overflow:auto}#controls{text-align:center}
+*{box-sizing:border-box}body{background:#111;color:#fff;font:20px system-ui,sans-serif;max-width:900px;margin:auto;padding:24px;text-align:center}h1{font-size:32px}button,a{display:inline-block;background:#292929;color:white;border:1px solid #666;border-radius:12px;padding:16px 26px;margin:6px;font:inherit;text-decoration:none}button:disabled{opacity:.5}#status{color:#4ade80}audio{width:100%;margin:20px 0}
 </style>
 </head>
 <body>
-<h1>Now News — Playback Test</h1>
-<div id="controls">
-<button onclick="startNews('audio')">HLS Audio</button>
-<button onclick="startNews('video')">HLS Video</button>
-<button onclick="startNews('native')">Native Audio</button>
+<h1>Now News — Live Audio</h1>
+<button id="play" onclick="startNews()">Play</button>
 <button onclick="stopNews()">Stop</button>
 <a href="index.html">Radio Home</a>
-</div>
-<p id="status" role="status">Choose a playback mode.</p>
 <div id="media"></div>
-<pre id="log"></pre>
+<p id="status" role="status">Ready</p>
 <script>
 'use strict';
 let hls = null, controller = null, player = null, generation = 0;
 const statusEl = document.getElementById('status');
-const logEl = document.getElementById('log');
 const mediaEl = document.getElementById('media');
-function log(message) {
-    logEl.textContent += new Date().toLocaleTimeString('en-GB') + '  ' + message + '\n';
-    const lines = logEl.textContent.split('\n');
-    if (lines.length > 150) logEl.textContent = lines.slice(-150).join('\n');
-    logEl.scrollTop = logEl.scrollHeight;
-}
-function status(message) { statusEl.textContent = message; log(message); }
-function stopNews(quiet) {
+const playButton = document.getElementById('play');
+function status(message) { statusEl.textContent = message; }
+function stopNews(quiet = false) {
     generation++;
     if (controller) { controller.abort(); controller = null; }
     if (hls) { hls.destroy(); hls = null; }
     if (player) { player.pause(); player.removeAttribute('src'); player.load(); player = null; }
     mediaEl.textContent = '';
+    playButton.disabled = false;
     if (!quiet) status('Stopped');
 }
 async function getAudioURL(signal) {
@@ -49,13 +39,11 @@ async function getAudioURL(signal) {
         credentials:'omit', signal:signal,
         body:JSON.stringify({deviceType:'IOS_PHONE',deviceId:'0',callerReferenceNo:'20140702122500',contentId:'332',contentType:'Channel',audioCode:'A',mode:'prod'})
     });
-    log('API HTTP '+response.status);
     if (!response.ok) throw new Error('API HTTP '+response.status);
     const data = await response.json();
     if (data.responseCode !== 'SUCCESS' || !data.asset || !data.asset.length) throw new Error('No stream available');
     status('Resolving CDN URL...');
     const cdn = await fetch(data.asset[0], {redirect:'follow',credentials:'omit',signal:signal});
-    log('Master playlist HTTP '+cdn.status);
     if (!cdn.ok) throw new Error('CDN HTTP '+cdn.status);
     const playlist = await cdn.text();
     const track = playlist.split(/\r?\n/).find(line => line.startsWith('#EXT-X-MEDIA:') && line.includes('TYPE=AUDIO') && line.includes('DEFAULT=YES'));
@@ -63,70 +51,67 @@ async function getAudioURL(signal) {
     const match = track.match(/URI="([^"]+)"/);
     if (!match) throw new Error('Audio playlist URI not found');
     const url = new URL(match[1],cdn.url).href;
-    log('Audio URL resolved (token hidden)');
     return url;
 }
 async function attemptPlay(element, id) {
     try { await element.play(); }
-    catch (e) { if (id === generation) status('Play failed: '+e.name+'. Try player Play button.'); }
+    catch (e) {
+        if (id !== generation) return;
+        status(e.name === 'NotAllowedError' ? 'Press Play to listen.' : 'Playback failed: '+e.name);
+    }
 }
-async function startNews(mode) {
+async function startNews() {
+    // Resume an existing prepared player without requesting another URL.
+    if (player && !playButton.disabled && player.paused && (hls || player.currentSrc)) {
+        await attemptPlay(player, generation);
+        return;
+    }
     stopNews(true);
-    logEl.textContent = '';
     const id = generation;
+    const active = () => id === generation;
     controller = new AbortController();
-    const signal = controller.signal;
-    const element = document.createElement(mode === 'video' ? 'video' : 'audio');
+    playButton.disabled = true;
+    const element = document.createElement('audio');
     element.controls = true;
     element.playsInline = true;
     player = element;
     mediaEl.appendChild(element);
-    const active = () => id === generation;
-    log('Mode: '+mode);
-    log('MediaSource: '+(typeof MediaSource !== 'undefined'));
-    log('ManagedMediaSource: '+(typeof ManagedMediaSource !== 'undefined'));
-    log('HLS.js: '+(window.Hls ? Hls.version : 'not loaded'));
-    log('HLS.js supported: '+Boolean(window.Hls && Hls.isSupported()));
-    log('Native HLS: '+(element.canPlayType('application/vnd.apple.mpegurl') || 'not reported'));
-    if (typeof MediaSource !== 'undefined') log('MSE AAC-LC: '+MediaSource.isTypeSupported('audio/mp4; codecs="mp4a.40.2"'));
-    ['loadedmetadata','canplay','playing','waiting','stalled','ended'].forEach(name => element.addEventListener(name, () => {
-        if (!active()) return;
-        if (name === 'playing') status('Now News — Live Audio'); else log('Media: '+name);
-    }));
-    element.addEventListener('error', () => { if (active()) status('Media error code: '+(element.error ? element.error.code : 'unknown')); });
+    element.addEventListener('playing', () => { if (active()) { status('Now News — Live Audio'); playButton.disabled = false; } });
+    element.addEventListener('waiting', () => { if (active()) status('Buffering...'); });
+    element.addEventListener('pause', () => { if (active() && element.readyState > 0) status('Paused'); });
+    function fail(message) { if (active()) { stopNews(true); status(message); } }
+    element.addEventListener('error', () => fail('Media error: '+(element.error ? element.error.code : 'unknown')));
     try {
-        const url = await getAudioURL(signal);
+        const url = await getAudioURL(controller.signal);
         if (!active()) return;
-        if (mode === 'native') {
-            status('Opening native audio...');
+        status('Connecting...');
+        if (window.Hls && Hls.isSupported()) {
+            const instance = new Hls({enableWorker:false,lowLatencyMode:false});
+            hls = instance;
+            instance.on(Hls.Events.MEDIA_ATTACHED, () => { if (active()) instance.loadSource(url); });
+            instance.on(Hls.Events.MANIFEST_PARSED, () => {
+                if (!active()) return;
+                playButton.disabled = false;
+                attemptPlay(element,id);
+            });
+            instance.on(Hls.Events.ERROR, (_, data) => {
+                if (data.fatal) fail('Stream error: '+data.details);
+            });
+            instance.attachMedia(element);
+        } else if (element.canPlayType('application/vnd.apple.mpegurl')) {
             element.src = url;
+            playButton.disabled = false;
             await attemptPlay(element,id);
-            return;
+        } else {
+            throw new Error('HLS playback is not supported by this browser');
         }
-        if (!window.Hls || !Hls.isSupported()) throw new Error('HLS.js / MediaSource not supported');
-        const instance = new Hls({enableWorker:false,lowLatencyMode:false});
-        hls = instance;
-        function watch(name, callback) {
-            const event = Hls.Events[name];
-            if (event) instance.on(event, (_,data) => {if (active()) callback(data || {});});
-        }
-        ['MEDIA_ATTACHED','MANIFEST_LOADING','MANIFEST_LOADED','LEVEL_LOADED','KEY_LOADING','KEY_LOADED','FRAG_LOADING','FRAG_LOADED','FRAG_DECRYPTED','FRAG_BUFFERED'].forEach(name => {
-            watch(name, data => log(name + (name === 'LEVEL_LOADED' && data.details ? ' — '+data.details.fragments.length+' segments' : '')));
-        });
-        watch('MEDIA_ATTACHED', () => instance.loadSource(url));
-        watch('MANIFEST_PARSED', () => {status('Manifest parsed — starting playback'); attemptPlay(element,id);});
-        watch('ERROR', data => {
-            const code = data.response && data.response.code;
-            const message = 'HLS '+(data.fatal?'FATAL ':'')+data.type+' / '+data.details+(code?' / HTTP '+code:'');
-            if (data.fatal) {status(message); instance.destroy(); if (hls === instance) hls=null;} else log(message);
-        });
-        status('Connecting via HLS.js...');
-        instance.attachMedia(element);
     } catch (e) {
-        if (active() && e.name !== 'AbortError') status('Error: '+e.message);
+        if (e.name !== 'AbortError') fail('Error: '+e.message);
     }
 }
 window.addEventListener('pagehide', () => stopNews(true));
+window.addEventListener('pageshow', event => { if (event.persisted) startNews(); });
+window.addEventListener('load', startNews);
 </script>
 </body>
 </html>
